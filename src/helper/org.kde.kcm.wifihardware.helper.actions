@@ -3,3 +3,9 @@ Name=Apply Wireless Hardware Settings
 Description=Save Wi-Fi kernel driver parameters and apply runtime adapter settings
 Policy=auth_admin
 Persistence=session
+
+[org.kde.kcm.wifihardware.helper.setlink]
+Name=Enable or Disable Wireless Interface
+Description=Bring a Wi-Fi network interface administratively up or down
+Policy=auth_admin
+Persistence=session

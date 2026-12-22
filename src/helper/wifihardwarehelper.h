@@ -9,4 +9,5 @@ class WifiHardwareHelper : public QObject
 
 public Q_SLOTS:
     KAuth::ActionReply apply(const QVariantMap &args);
+    KAuth::ActionReply setlink(const QVariantMap &args);
 };

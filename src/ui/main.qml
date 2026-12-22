@@ -10,6 +10,14 @@ KCM.SimpleKCM {
     implicitWidth: Kirigami.Units.gridUnit * 40
     implicitHeight: Kirigami.Units.gridUnit * 34
 
+    // Other tools (NetworkManager, ip) can change the link state behind our back.
+    Timer {
+        interval: 2000
+        repeat: true
+        running: root.visible
+        onTriggered: kcm.refreshLinkState()
+    }
+
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
 
@@ -28,6 +36,18 @@ KCM.SimpleKCM {
                 model: kcm.interfaces
                 currentIndex: kcm.interfaces.indexOf(kcm.currentInterface)
                 onActivated: (idx) => { kcm.currentInterface = kcm.interfaces[idx] }
+            }
+
+            QQC2.Switch {
+                Kirigami.FormData.label: i18n("Administrative State:")
+                text: kcm.linkUp ? i18n("Up") : i18n("Down")
+                enabled: kcm.currentInterface.length > 0 && !kcm.linkBusy
+                checked: kcm.linkUp
+                onToggled: {
+                    kcm.setLinkUp(checked)
+                    // Always show the real state, including when authentication is cancelled.
+                    checked = Qt.binding(() => kcm.linkUp)
+                }
             }
 
             QQC2.Label {

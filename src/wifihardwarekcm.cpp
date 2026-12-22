@@ -1,6 +1,7 @@
 #include "wifihardwarekcm.h"
 
 #include <KAuth/Action>
+#include <KAuth/ActionReply>
 #include <KAuth/ExecuteJob>
 #include <KPluginFactory>
 
@@ -53,6 +54,8 @@ QStringList WifiHardwareKcm::interfaces() const { return m_interfaces; }
 QString WifiHardwareKcm::currentInterface() const { return m_currentInterface; }
 QVariantMap WifiHardwareKcm::adapterInfo() const { return m_adapterInfo; }
 QVariantList WifiHardwareKcm::moduleParameters() const { return m_moduleParameters; }
+bool WifiHardwareKcm::linkUp() const { return m_linkUp; }
+bool WifiHardwareKcm::linkBusy() const { return m_linkBusy; }
 bool WifiHardwareKcm::powerSave() const { return m_powerSave; }
 int WifiHardwareKcm::txPowerLevel() const { return m_txPowerLevel; }
 bool WifiHardwareKcm::wowlanMagicPacket() const { return m_wowlanMagicPacket; }
@@ -69,6 +72,7 @@ void WifiHardwareKcm::setCurrentInterface(const QString &iface)
     m_currentInterface = iface;
     m_pendingParamsByModule.clear();
     Q_EMIT currentInterfaceChanged();
+    refreshLinkState();
     loadAdapterInfo();
     loadModuleParameters();
     loadRuntimeState();
@@ -125,11 +129,63 @@ void WifiHardwareKcm::setRoamingAggressiveness(int level)
 void WifiHardwareKcm::refresh()
 {
     loadInterfaces();
+    refreshLinkState();
     if (!m_currentInterface.isEmpty()) {
         loadAdapterInfo();
         loadModuleParameters();
         loadRuntimeState();
     }
+}
+
+void WifiHardwareKcm::refreshLinkState()
+{
+    // Administrative state is the IFF_UP bit, not operstate (which also needs a carrier).
+    constexpr uint iffUp = 0x1;
+    bool up = false;
+    QFile flagsFile(QStringLiteral("/sys/class/net/%1/flags").arg(m_currentInterface));
+    if (!m_currentInterface.isEmpty() && flagsFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        up = QString::fromLatin1(flagsFile.readAll()).trimmed().toUInt(nullptr, 0) & iffUp;
+    }
+    if (m_linkUp != up) {
+        m_linkUp = up;
+        Q_EMIT linkStateChanged();
+    }
+}
+
+void WifiHardwareKcm::setLinkUp(bool up)
+{
+    if (m_linkBusy || m_currentInterface.isEmpty()) {
+        return;
+    }
+
+    const QString iface = m_currentInterface;
+    KAuth::Action action(QStringLiteral("org.kde.kcm.wifihardware.helper.setlink"));
+    action.setHelperId(QStringLiteral("org.kde.kcm.wifihardware.helper"));
+    action.setArguments({
+        {QStringLiteral("interface"), iface},
+        {QStringLiteral("up"), up},
+    });
+
+    m_linkBusy = true;
+    Q_EMIT linkStateChanged();
+
+    auto *job = action.execute();
+    connect(job, &KJob::result, this, [this, iface, up](KJob *completedJob) {
+        m_linkBusy = false;
+        Q_EMIT linkStateChanged();
+        refreshLinkState();
+
+        if (completedJob->error() == KAuth::ActionReply::UserCancelledError) {
+            m_statusMessage.clear();
+        } else if (completedJob->error()) {
+            m_statusMessage = QStringLiteral("Failed: ") + completedJob->errorString();
+        } else {
+            m_statusMessage = up ? QStringLiteral("%1 is now administratively up.").arg(iface)
+                                 : QStringLiteral("%1 is now administratively down.").arg(iface);
+        }
+        Q_EMIT statusMessageChanged();
+    });
+    job->start();
 }
 
 void WifiHardwareKcm::setParameterValue(const QString &module, const QString &name, const QVariant &value)

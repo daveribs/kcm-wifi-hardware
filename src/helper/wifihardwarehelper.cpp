@@ -3,6 +3,7 @@
 #include <KAuth/HelperSupport>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSettings>
@@ -153,6 +154,43 @@ KAuth::ActionReply WifiHardwareHelper::apply(const QVariantMap &args)
             QProcess::execute(QStringLiteral("modprobe"), unloadArgs);
             QProcess::execute(QStringLiteral("modprobe"), {driver});
         }
+    }
+
+    return KAuth::ActionReply::SuccessReply();
+}
+
+KAuth::ActionReply WifiHardwareHelper::setlink(const QVariantMap &args)
+{
+    const auto fail = [](const QString &message) {
+        auto reply = KAuth::ActionReply::HelperErrorReply();
+        reply.setErrorDescription(message);
+        return reply;
+    };
+
+    const QString iface = args.value(QStringLiteral("interface")).toString();
+    const QVariant up = args.value(QStringLiteral("up"));
+
+    // Only wireless interfaces may be changed through this action.
+    static const QRegularExpression safeName(QStringLiteral("^[a-zA-Z0-9_-]+$"));
+    if (!safeName.match(iface).hasMatch()
+        || !QFileInfo::exists(QStringLiteral("/sys/class/net/%1/wireless").arg(iface))) {
+        return fail(QStringLiteral("Not a wireless interface."));
+    }
+    if (up.metaType().id() != QMetaType::Bool) {
+        return fail(QStringLiteral("Missing link state."));
+    }
+
+    QProcess ip;
+    ip.start(QStringLiteral("ip"), {
+        QStringLiteral("link"), QStringLiteral("set"), QStringLiteral("dev"), iface,
+        up.toBool() ? QStringLiteral("up") : QStringLiteral("down")
+    });
+    if (!ip.waitForFinished(10000)) {
+        return fail(QStringLiteral("Could not run ip: %1").arg(ip.errorString()));
+    }
+    if (ip.exitStatus() != QProcess::NormalExit || ip.exitCode() != 0) {
+        // e.g. "RTNETLINK answers: Operation not possible due to RF-kill"
+        return fail(QString::fromLocal8Bit(ip.readAllStandardError()).trimmed());
     }
 
     return KAuth::ActionReply::SuccessReply();

@@ -12,6 +12,8 @@ class WifiHardwareKcm : public KQuickConfigModule
     Q_PROPERTY(QString currentInterface READ currentInterface WRITE setCurrentInterface NOTIFY currentInterfaceChanged)
     Q_PROPERTY(QVariantMap adapterInfo READ adapterInfo NOTIFY adapterInfoChanged)
     Q_PROPERTY(QVariantList moduleParameters READ moduleParameters NOTIFY moduleParametersChanged)
+    Q_PROPERTY(bool linkUp READ linkUp NOTIFY linkStateChanged)
+    Q_PROPERTY(bool linkBusy READ linkBusy NOTIFY linkStateChanged)
     Q_PROPERTY(bool powerSave READ powerSave WRITE setPowerSave NOTIFY runtimeStateChanged)
     Q_PROPERTY(int txPowerLevel READ txPowerLevel WRITE setTxPowerLevel NOTIFY runtimeStateChanged)
     Q_PROPERTY(bool wowlanMagicPacket READ wowlanMagicPacket WRITE setWowlanMagicPacket NOTIFY runtimeStateChanged)
@@ -29,6 +31,9 @@ public:
 
     QVariantMap adapterInfo() const;
     QVariantList moduleParameters() const;
+
+    bool linkUp() const;
+    bool linkBusy() const;
 
     bool powerSave() const;
     void setPowerSave(bool enabled);
@@ -51,6 +56,9 @@ public:
     QString statusMessage() const;
 
     Q_INVOKABLE void refresh();
+    Q_INVOKABLE void refreshLinkState();
+    // Takes effect immediately, independently of saveAndApply().
+    Q_INVOKABLE void setLinkUp(bool up);
     Q_INVOKABLE void setParameterValue(const QString &module, const QString &name, const QVariant &value);
     Q_INVOKABLE void saveAndApply(bool reloadModule);
 
@@ -59,6 +67,7 @@ Q_SIGNALS:
     void currentInterfaceChanged();
     void adapterInfoChanged();
     void moduleParametersChanged();
+    void linkStateChanged();
     void runtimeStateChanged();
     void statusMessageChanged();
 
@@ -75,6 +84,8 @@ private:
     QVariantMap m_adapterInfo;
     QVariantList m_moduleParameters;
     QVariantMap m_pendingParamsByModule;
+    bool m_linkUp = false;
+    bool m_linkBusy = false;
     bool m_powerSave = false;
     int m_txPowerLevel = 0; // 0=Auto/Highest, 1=75%, 2=50%, 3=25%, 4=Lowest
     bool m_wowlanMagicPacket = false;
