@@ -14,6 +14,7 @@ install_kcm() {
     echo "==> Configuring with CMake..."
     cmake -B "${BUILD_DIR}" -G Ninja \
         -DCMAKE_INSTALL_PREFIX="${PREFIX}" \
+        -DKDE_INSTALL_USE_QT_SYS_PATHS=ON \
         -DCMAKE_BUILD_TYPE=Release
 
     echo "==> Building..."
